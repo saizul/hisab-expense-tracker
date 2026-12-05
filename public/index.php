@@ -5,7 +5,7 @@ no_cache();
 header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; frame-src 'self'");
 // This page is a static shell (identical for every visitor, safe for CDN caching).
 // Login state and all data are fetched by assets/app.js through POST calls to api.php.
-$V = '1.2.1';
+$V = '1.3.0';
 $demo = (bool)cfg('demo');
 $app = cfg('app_name');
 ?><!doctype html>
@@ -77,9 +77,9 @@ $app = cfg('app_name');
     <div class="stats" id="stats"></div>
 
     <form class="quick glass" id="quickAdd" autocomplete="off">
-      <div class="q-title"><input id="qTitle" list="dlExpense" placeholder="What did you spend on?  e.g. “lunch 250”" required aria-label="Expense title"></div>
+      <div class="q-title"><input id="qTitle" placeholder="What did you spend on?  e.g. “lunch 250”" required aria-label="Expense title"></div>
       <div class="q-amt"><span class="cur"></span><input id="qAmount" inputmode="decimal" placeholder="0" required aria-label="Amount"></div>
-      <select id="qCat" aria-label="Category"></select>
+      <div class="combo-field q-cat"><span class="cat-ic" id="qCatIc" aria-hidden="true"></span><input id="qCat" placeholder="Category" aria-label="Category" autocomplete="off"><button type="button" class="combo-btn" id="qCatBtn" tabindex="-1" aria-label="Show all categories"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
       <input id="qDate" type="date" aria-label="Date">
       <button class="btn primary" type="submit" title="Add (Enter)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Add</span></button>
     </form>
@@ -111,7 +111,7 @@ $app = cfg('app_name');
       <div class="card glass income-card">
         <div class="card-head"><h2>Income <span class="count" id="incCount"></span></h2></div>
         <form class="inc-add" id="incAdd" autocomplete="off">
-          <input id="iTitle" list="dlIncome" placeholder="Source  e.g. Salary" required aria-label="Income source">
+          <input id="iTitle" placeholder="Source  e.g. Salary" required aria-label="Income source">
           <input id="iAmount" inputmode="decimal" placeholder="Amount" required aria-label="Income amount">
           <input id="iDate" type="date" aria-label="Income date">
           <button class="btn ghost" type="submit" aria-label="Add income"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -134,7 +134,6 @@ $app = cfg('app_name');
 <nav class="mobile-sum" id="mobileSum" aria-label="Month summary"></nav>
 <button class="fab" id="fab" aria-label="Add expense"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 
-<datalist id="dlExpense"></datalist><datalist id="dlIncome"></datalist>
 <dialog id="dlg" class="glass"></dialog>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <input type="file" id="importFile" accept="application/json" hidden>

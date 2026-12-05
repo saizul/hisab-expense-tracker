@@ -64,7 +64,8 @@ function clean_entry(array $e): array {
     if ($title === '' || mb_strlen($title) > 120) fail('Title is required (max 120 characters)');
     $amount = round((float)($e['amount'] ?? 0), 2);
     if ($amount <= 0 || $amount > 1e10) fail('Amount must be more than 0');
-    $cat = substr(preg_replace('/[^a-z0-9_-]/', '', strtolower((string)($e['category'] ?? ''))), 0, 32);
+    // Built-in categories are short ids (food, transport...); custom ones are kept as typed.
+    $cat = mb_substr(trim(preg_replace('/[\x00-\x1F<>]+|\s+/u', ' ', (string)($e['category'] ?? ''))), 0, 40);
     if ($kind === 'expense' && $cat === '') $cat = 'other';
     return [
         'kind' => $kind, 'title' => $title, 'amount' => $amount, 'category' => $kind === 'income' ? '' : $cat,

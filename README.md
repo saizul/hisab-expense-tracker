@@ -15,7 +15,7 @@ Write what you spent in the list on the left. Add where your money came from on 
 - Quick add in one line: type `lunch 250` and press Enter. The amount is split out automatically.
 - Amounts can be simple sums (`120+80`), and Bangla digits work (`২৫০`).
 - Hisab guesses the category from the title (English, Banglish or Bangla: *rickshaw, bazar, বিদ্যুৎ বিল*…) and learns from your own history.
-- Titles autocomplete from what you have typed before.
+- Type-ahead dropdowns for title, category and income source: type 1–2 letters and only the close matches appear, or tap the arrow to see the full list. You can also type a brand-new category or source and it is saved for next time.
 - Expenses are grouped by day with a total for each day. Click any row to edit it; deletes can be undone.
 
 **Income and balance**

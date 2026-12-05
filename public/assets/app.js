@@ -31,7 +31,122 @@
     { id: 'other', name: 'Other', ic: '✨', c: '#9aa3b5' },
   ];
   const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
-  const catOf = id => CAT[id] || CAT.other;
+  // Built-in categories use short ids; anything else is a custom category stored by its own name.
+  const hue = t => [...t].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
+  const catOf = id => CAT[id] || (id ? { id, name: id, ic: '🏷️', c: `hsl(${hue(id)} 70% 58%)` } : CAT.other);
+  const catIdFromText = text => {
+    const t = String(text || '').trim();
+    if (!t) return '';
+    const hit = CATS.find(c => c.name.toLowerCase() === t.toLowerCase() || c.id === t.toLowerCase());
+    if (hit) return hit.id;
+    const custom = customCats().find(c => c.toLowerCase() === t.toLowerCase());
+    return custom || t.charAt(0).toUpperCase() + t.slice(1);
+  };
+  function customCats() {
+    const set = new Set();
+    state.suggest.forEach(x => { if (x.k === 'expense' && x.c && !CAT[x.c]) set.add(x.c); });
+    state.entries.forEach(e => { if (e.kind === 'expense' && e.category && !CAT[e.category]) set.add(e.category); });
+    return [...set];
+  }
+  const catItems = () => CATS.concat(customCats().map(catOf)).map(c => ({ value: c.id, label: c.name, icon: c.ic }));
+  const titleItems = kind => {
+    const seen = new Set(), out = [];
+    state.suggest.filter(x => x.k === kind).forEach(x => { const k = x.t.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push({ value: x.t, label: x.t, cat: x.c, sub: kind === 'expense' ? catOf(x.c).name : '' }); } });
+    if (kind === 'income') ['Salary', 'Freelance', 'Business', 'Client payment', 'Bonus', 'Rent received'].forEach(t => { if (!seen.has(t.toLowerCase())) out.push({ value: t, label: t }); });
+    return out;
+  };
+
+  // ---------- Type-ahead combobox ----------
+  // Pick from the list or type anything. The list opens only after 1 letter (or via the arrow
+  // button / Down key), shows at most a few close matches, and works with touch and keyboard.
+  function combo(input, o) {
+    const panel = document.createElement('div');
+    panel.className = 'combo-panel';
+    panel.setAttribute('role', 'listbox');
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    let items = [], idx = -1, open = false, showAll = false;
+    const q = () => (o.query ? o.query(input.value) : input.value).trim();
+    const hl = (label, qq) => {
+      const i = qq ? label.toLowerCase().indexOf(qq) : -1;
+      return i < 0 ? esc(label) : esc(label.slice(0, i)) + '<b>' + esc(label.slice(i, i + qq.length)) + '</b>' + esc(label.slice(i + qq.length));
+    };
+    function place() {
+      const r = input.getBoundingClientRect(), w = Math.max(r.width, Math.min(260, innerWidth - 16));
+      // Inside the (glass) dialog, fixed children are positioned relative to the dialog box (and clipped by it).
+      const host = panel.parentElement, d = host && host.tagName === 'DIALOG' ? host.getBoundingClientRect() : { left: 0, top: 0, bottom: innerHeight };
+      const below = d.bottom - r.bottom, above = r.top - d.top, up = below < 220 && above > below;
+      panel.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) - d.left + 'px';
+      panel.style.width = w + 'px';
+      panel.style.top = up ? '' : r.bottom + 6 - d.top + 'px';
+      panel.style.bottom = up ? d.bottom - r.top + 6 + 'px' : '';
+      panel.style.maxHeight = Math.min(300, (up ? above : below) - 16) + 'px';
+    }
+    function close() { if (open) { panel.remove(); open = false; input.setAttribute('aria-expanded', 'false'); } showAll = false; idx = -1; }
+    function refresh() {
+      // The arrow button shows the whole list (current value highlighted), typing filters it.
+      const text = showAll ? '' : q(), qq = text.toLowerCase(), cur = q().toLowerCase();
+      if (!showAll && qq.length < 1) return close();
+      const all = o.items();
+      let list = all;
+      if (qq) {
+        const a = [], b = [];
+        all.forEach(it => { const l = it.label.toLowerCase(); (l.startsWith(qq) || l.split(/[\s(—-]+/).some(w => w.startsWith(qq)) ? a : (l.includes(qq) ? b : [])).push(it); });
+        list = a.concat(b);
+      }
+      items = list.slice(0, qq ? (o.max || 6) : 60);
+      if (o.allowNew && qq && !all.some(it => it.label.toLowerCase() === qq)) items.push({ value: text, label: text, isNew: true });
+      if (!items.length || (items.length === 1 && !items[0].isNew && items[0].label.toLowerCase() === qq && !showAll)) return close();
+      idx = qq && o.autoHighlight ? 0 : (showAll ? items.findIndex(it => it.label.toLowerCase() === cur) : -1);
+      panel.innerHTML = (showAll && !qq && o.allTitle ? `<div class="combo-head">${o.allTitle}</div>` : '') + items.map((it, i) => it.isNew
+        ? `<div class="combo-opt new${i === idx ? ' on' : ''}" role="option" data-i="${i}"><span class="ci">＋</span><span class="cl">${o.newLabel ? o.newLabel(esc(it.label)) : 'Add “' + esc(it.label) + '”'}</span></div>`
+        : `<div class="combo-opt${i === idx ? ' on' : ''}" role="option" data-i="${i}">${it.icon ? `<span class="ci">${it.icon}</span>` : ''}<span class="cl">${hl(it.label, qq)}</span>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</div>`).join('');
+      if (!open) { (input.closest('dialog') || document.body).appendChild(panel); open = true; input.setAttribute('aria-expanded', 'true'); }
+      place();
+      if (idx > 0) $$('.combo-opt', panel)[idx].scrollIntoView({ block: 'nearest' });
+    }
+    function pick(i) { const it = items[i]; close(); if (it) o.onPick(it); }
+    function move(d) {
+      if (!open || !items.length) return;
+      idx = (idx + d + items.length) % items.length;
+      $$('.combo-opt', panel).forEach((el, i) => el.classList.toggle('on', i === idx));
+      $$('.combo-opt', panel)[idx].scrollIntoView({ block: 'nearest' });
+    }
+    input.addEventListener('input', () => { showAll = false; refresh(); });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); if (!open) { showAll = true; refresh(); } else move(1); }
+      else if (e.key === 'ArrowUp' && open) { e.preventDefault(); move(-1); }
+      else if (e.key === 'Enter' && open && idx >= 0) { e.preventDefault(); e.stopPropagation(); pick(idx); }
+      else if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); close(); }
+      else if (e.key === 'Tab' && open && idx >= 0) pick(idx);
+    });
+    input.addEventListener('blur', () => setTimeout(close, 120));
+    if (input.form) input.form.addEventListener('submit', () => close());
+    panel.addEventListener('pointerdown', e => { e.preventDefault(); const el = e.target.closest('.combo-opt'); if (el) pick(+el.dataset.i); });
+    addEventListener('resize', () => open && place());
+    addEventListener('scroll', e => { if (open && !panel.contains(e.target)) place(); }, true);
+    return { toggleAll() { if (open) return close(); input.focus(); showAll = true; refresh(); }, close };
+  }
+  // A category field = text input + icon + arrow button. Value is read with catIdFromText().
+  function setCat(input, iconEl, id) {
+    const c = catOf(id || 'other');
+    input.value = c.name;
+    if (iconEl) { iconEl.textContent = c.ic; iconEl.style.background = c.c + '33'; }
+  }
+  function catCombo(input, iconEl, btn, onChange) {
+    const cb = combo(input, {
+      items: catItems, allowNew: true, autoHighlight: true, max: 7, allTitle: 'All categories',
+      newLabel: t => `New category “${t}”`,
+      onPick: it => { setCat(input, iconEl, it.value); input.dataset.touched = '1'; if (onChange) onChange(it.value); },
+    });
+    btn.addEventListener('pointerdown', e => e.preventDefault());
+    btn.addEventListener('click', () => { if (!input.value || catIdFromText(input.value)) input.select(); cb.toggleAll(); });
+    input.addEventListener('focus', () => input.select());
+    input.addEventListener('input', () => { input.dataset.touched = '1'; const c = catOf(catIdFromText(input.value)); if (iconEl) { iconEl.textContent = c.ic; iconEl.style.background = c.c + '33'; } });
+    input.addEventListener('blur', () => setTimeout(() => setCat(input, iconEl, catIdFromText(input.value) || 'other'), 140));
+    return cb;
+  }
 
   // Keyword → category guesses (English + Banglish + Bangla).
   const KEYWORDS = {
@@ -129,7 +244,6 @@
     renderSummary(tInc, tExp, bal);
     renderInsights(exp, tExp);
     renderTrend();
-    renderDatalists();
   }
 
   function renderStats(exp, tExp, tInc) {
@@ -157,7 +271,7 @@
   function renderChips(exp) {
     const totals = {};
     exp.forEach(e => { totals[e.category] = (totals[e.category] || 0) + e.amount; });
-    const used = CATS.filter(c => totals[c.id]).sort((a, b) => totals[b.id] - totals[a.id]);
+    const used = Object.keys(totals).map(catOf).sort((a, b) => totals[b.id] - totals[a.id]);
     if (state.filter && !totals[state.filter]) state.filter = '';
     $('#catChips').innerHTML = used.length > 1 ? [`<button class="chip ${state.filter ? '' : 'on'}" data-f="">All</button>`]
       .concat(used.map(c => `<button class="chip ${state.filter === c.id ? 'on' : ''}" data-f="${c.id}"><span class="dot" style="background:${c.c}"></span>${c.name} <small>${moneyShort(totals[c.id])}</small></button>`)).join('') : '';
@@ -297,12 +411,6 @@
       </div>`).join('');
   }
 
-  function renderDatalists() {
-    const opt = k => state.suggest.filter(s => s.k === k).slice(0, 60).map(s => `<option value="${esc(s.t)}">`).join('');
-    $('#dlExpense').innerHTML = opt('expense');
-    $('#dlIncome').innerHTML = opt('income') || ['Salary', 'Freelance', 'Business', 'Client payment', 'Bonus', 'Rent received'].map(t => `<option value="${t}">`).join('');
-  }
-
   // ---------- Actions ----------
   function parseAmount(v) {
     const bn = '০১২৩৪৫৬৭৮৯';
@@ -339,10 +447,22 @@
     const title = m ? m[1] : v;
     if (m && !$('#qAmount').dataset.touched) $('#qAmount').value = m[2].replace('৳', '');
     const g = guessCategory(title);
-    if (g && !$('#qCat').dataset.touched) $('#qCat').value = g;
+    if (g && !$('#qCat').dataset.touched) setCat($('#qCat'), $('#qCatIc'), g);
   });
   $('#qAmount').addEventListener('input', e => { e.target.dataset.touched = e.target.value ? '1' : ''; });
-  $('#qCat').addEventListener('change', e => { e.target.dataset.touched = '1'; });
+  const SPLIT = /^(.*\S)\s+([৳]?[\d০-৯][\d০-৯,.+]*)$/;
+  combo($('#qTitle'), {
+    items: () => titleItems('expense'), max: 6,
+    query: v => { const m = v.match(SPLIT); return m ? m[1] : v; },
+    onPick: it => {
+      const m = $('#qTitle').value.match(SPLIT);
+      $('#qTitle').value = it.label + (m ? ' ' + m[2] : '');
+      if (it.cat) { setCat($('#qCat'), $('#qCatIc'), it.cat); $('#qCat').dataset.touched = '1'; }
+      $(m || $('#qAmount').value ? '#qTitle' : '#qAmount').focus();
+    },
+  });
+  catCombo($('#qCat'), $('#qCatIc'), $('#qCatBtn'));
+  combo($('#iTitle'), { items: () => titleItems('income'), max: 6, onPick: it => { $('#iTitle').value = it.label; $('#iAmount').focus(); } });
 
   $('#quickAdd').addEventListener('submit', async ev => {
     ev.preventDefault();
@@ -354,8 +474,8 @@
     if (!(amount > 0)) { toast('Enter an amount', { err: true }); return $('#qAmount').focus(); }
     const date = $('#qDate').value || defaultDate();
     try {
-      await saveEntry({ kind: 'expense', title: title.charAt(0).toUpperCase() + title.slice(1), amount, category: $('#qCat').value || guessCategory(title) || 'other', date, note: '' });
-      $('#qTitle').value = ''; $('#qAmount').value = ''; delete $('#qAmount').dataset.touched; delete $('#qCat').dataset.touched; $('#qCat').value = 'food';
+      await saveEntry({ kind: 'expense', title: title.charAt(0).toUpperCase() + title.slice(1), amount, category: catIdFromText($('#qCat').value) || guessCategory(title) || 'other', date, note: '' });
+      $('#qTitle').value = ''; $('#qAmount').value = ''; delete $('#qAmount').dataset.touched; delete $('#qCat').dataset.touched; setCat($('#qCat'), $('#qCatIc'), 'food');
       $('#qTitle').focus();
       if (date.slice(0, 7) !== state.month) toast(`Saved in ${monthName(date.slice(0, 7))}`);
     } catch (e) { toast(e.message, { err: true }); }
@@ -445,12 +565,12 @@
     openDialog(`<form class="dlg">
       <h3>${isNew ? 'New entry' : inc ? 'Edit income' : 'Edit expense'}</h3>
       ${isNew ? `<div class="seg" style="justify-self:start"><button type="button" class="on" data-k="expense">Expense</button><button type="button" data-k="income">Income</button></div><input type="hidden" name="kind" value="expense">` : `<input type="hidden" name="kind" value="${e.kind}">`}
-      <label class="field"><span>${inc ? 'Source' : 'Title'}</span><input name="title" value="${esc(e.title)}" required maxlength="120" autofocus list="${inc ? 'dlIncome' : 'dlExpense'}"></label>
+      <label class="field"><span>${inc ? 'Source' : 'Title'}</span><input name="title" value="${esc(e.title)}" required maxlength="120" autofocus autocomplete="off"></label>
       <div class="two">
         <label class="field"><span>Amount (${CUR})</span><input name="amount" value="${e.amount}" inputmode="decimal" required></label>
         <label class="field"><span>Date</span><input name="date" type="date" value="${e.date}" required></label>
       </div>
-      <label class="field cat-field" ${inc ? 'hidden' : ''}><span>Category</span><select name="category">${CATS.map(c => `<option value="${c.id}" ${c.id === e.category ? 'selected' : ''}>${c.ic}  ${c.name}</option>`).join('')}</select></label>
+      <div class="field cat-field" ${inc ? 'hidden' : ''}><span>Category</span><div class="combo-field"><span class="cat-ic" aria-hidden="true"></span><input name="category" placeholder="Pick or type a category"><button type="button" class="combo-btn" tabindex="-1" aria-label="Show all categories"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div></div>
       <label class="field"><span>Note (optional)</span><textarea name="note" maxlength="500">${esc(e.note || '')}</textarea></label>
       <div class="dlg-actions">
         ${isNew ? '' : `<button type="button" class="btn" data-dlgdel="${e.id}" style="color:var(--rose)">Delete</button>`}
@@ -459,18 +579,24 @@
       const amount = parseAmount(fd.get('amount'));
       if (!(amount > 0)) throw new Error('Enter a valid amount');
       const kind = fd.get('kind');
-      await saveEntry({ id: e.id || 0, kind, title: fd.get('title'), amount, category: kind === 'income' ? '' : fd.get('category'), date: fd.get('date'), note: fd.get('note') });
+      await saveEntry({ id: e.id || 0, kind, title: fd.get('title'), amount, category: kind === 'income' ? '' : (catIdFromText(fd.get('category')) || 'other'), date: fd.get('date'), note: fd.get('note') });
       return true;
     });
     $$('.seg [data-k]', dlg).forEach(b => b.addEventListener('click', () => {
       $$('.seg [data-k]', dlg).forEach(x => x.classList.toggle('on', x === b));
       $('[name=kind]', dlg).value = b.dataset.k;
       $('.cat-field', dlg).hidden = b.dataset.k === 'income';
-      $('[name=title]', dlg).setAttribute('list', b.dataset.k === 'income' ? 'dlIncome' : 'dlExpense');
       $('.field span', dlg).textContent = b.dataset.k === 'income' ? 'Source' : 'Title';
     }));
     const t = $('[name=title]', dlg);
-    if (!inc) t.addEventListener('input', () => { const g = guessCategory(t.value); if (g && isNew) $('[name=category]', dlg).value = g; });
+    const ci = $('[name=category]', dlg), cic = $('.cat-field .cat-ic', dlg);
+    setCat(ci, cic, inc ? 'other' : e.category);
+    catCombo(ci, cic, $('.cat-field .combo-btn', dlg));
+    combo(t, {
+      items: () => titleItems($('[name=kind]', dlg).value), max: 6,
+      onPick: it => { t.value = it.label; if (it.cat && !ci.dataset.touched) setCat(ci, cic, it.cat); $('[name=amount]', dlg).focus(); },
+    });
+    t.addEventListener('input', () => { const g = guessCategory(t.value); if (g && isNew && !ci.dataset.touched) setCat(ci, cic, g); });
     const d = $('[data-dlgdel]', dlg);
     if (d) d.addEventListener('click', () => { dlg.close(); del(+d.dataset.dlgdel); });
   }
@@ -564,8 +690,7 @@
     // Staggered entrance for the main blocks.
     $$('.stats, .quick, .chips, .list-card, .insights, .income-card, .summary').forEach((el, i) => { el.classList.add('reveal'); el.style.setProperty('--i', i); });
     $('.q-amt .cur').textContent = CUR;
-    $('#qCat').innerHTML = CATS.map(c => `<option value="${c.id}">${c.ic}  ${c.name}</option>`).join('');
-    $('#qCat').value = 'food';
+    setCat($('#qCat'), $('#qCatIc'), 'food');
     load();
     // Refresh when the tab comes back (e.g. added from phone).
     document.addEventListener('visibilitychange', () => { if (!document.hidden && document.body.classList.contains('is-app')) load(state.month, { quiet: true }); });
