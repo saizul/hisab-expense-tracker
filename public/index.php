@@ -5,7 +5,7 @@ no_cache();
 header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; frame-src 'self'");
 // This page is a static shell (identical for every visitor, safe for CDN caching).
 // Login state and all data are fetched by assets/app.js through POST calls to api.php.
-$V = '1.2.0';
+$V = '1.2.1';
 $demo = (bool)cfg('demo');
 $app = cfg('app_name');
 ?><!doctype html>
