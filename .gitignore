@@ -1,0 +1,6 @@
+public/config.php
+data/
+*.sqlite
+*.sqlite-*
+.DS_Store
+public/_shot.php
